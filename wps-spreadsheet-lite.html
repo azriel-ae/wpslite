@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WPS Spreadsheet Lite — Editor Lokal Tanpa Batas</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --green:#00b578; --green-d:#009966; --bg:#f3f4f6; --line:#d1d1cc;
+  --hdr:#ececea; --txt:#141413; --sel:#e6f7ef; --sel-br:#00b578;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%; overflow:hidden;}
+body{font-family:'Segoe UI',Arial,sans-serif; font-size:13px; color:var(--txt); background:var(--bg); display:flex; flex-direction:column;}
+button{font-family:inherit; cursor:pointer; border:none; background:none;}
+input,select{font-family:inherit; font-size:12px;}
+
+/* ===== Header ===== */
+#app-header{height:44px; background:linear-gradient(#00c47f,#00b578); color:#fff; display:flex; align-items:center; padding:0 10px; gap:10px; flex-shrink:0; box-shadow:0 1px 3px rgba(0,0,0,.2); z-index:50;}
+#app-header .logo{font-weight:700; font-size:15px; display:flex; align-items:center; gap:7px;}
+#app-header .logo .ic{width:24px;height:24px;background:#fff;color:var(--green);border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;}
+.hbtn{padding:5px 11px; border-radius:5px; color:#fff; font-size:12px; font-weight:600; background:rgba(255,255,255,.15); transition:.15s;}
+.hbtn:hover{background:rgba(255,255,255,.3);}
+#doc-title{background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.4); color:#fff; border-radius:5px; padding:4px 10px; min-width:180px; font-weight:600;}
+#doc-title::placeholder{color:rgba(255,255,255,.75);}
+#save-state{font-size:11px; opacity:.85;}
+#hdr-right{margin-left:auto; display:flex; gap:6px; align-items:center;}
+
+/* ===== Toolbar ===== */
+#toolbar{background:#fff; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:4px 8px; flex-shrink:0; z-index:40;}
+.tb{padding:5px 8px; border-radius:4px; font-size:12px; color:#333; font-weight:600;}
+.tb:hover{background:#e8f8f1;}
+.tb.on{background:#d3f3e5; color:var(--green-d);}
+.tb.sep{width:1px; height:20px; background:var(--line); margin:0 4px; padding:0;}
+#toolbar select{padding:4px; border:1px solid var(--line); border-radius:4px; background:#fff;}
+#toolbar input[type=color]{width:26px; height:24px; padding:0; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:pointer;}
+.tb-icon{font-size:13px; min-width:28px; text-align:center;}
+
+/* ===== Formula bar ===== */
+#formula-bar{background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; flex-shrink:0; height:32px;}
+#cell-ref{width:70px; text-align:center; font-weight:700; border-right:1px solid var(--line); height:100%; display:flex; align-items:center; justify-content:center; font-family:Consolas,monospace;}
+#fx{width:36px; text-align:center; color:#999; font-style:italic; border-right:1px solid var(--line); height:100%; display:flex; align-items:center; justify-content:center; font-family:Georgia,serif;}
+#formula-input{flex:1; border:none; outline:none; padding:0 10px; height:100%; font-family:Consolas,monospace; font-size:13px;}
+
+/* ===== Grid ===== */
+#grid-wrap{flex:1; overflow:auto; position:relative; background:#fff; outline:none;}
+#grid{border-collapse:collapse; table-layout:fixed;}
+#grid th,#grid td{border:1px solid #e4e4e0; height:26px; min-width:110px; max-width:340px; padding:0 6px; font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; position:relative; background:#fff;}
+#grid th{position:sticky; z-index:5; background:var(--hdr); font-weight:600; color:#555; font-size:11px; min-width:50px; width:50px; user-select:none;}
+#grid thead th{top:0; height:26px;}
+#grid tbody th{left:0; min-width:50px; width:50px;}
+#grid thead th.corner{top:0; left:0; z-index:7;}
+#grid td{cursor:cell;}
+#grid td.sel{background:var(--sel);}
+#grid td.active{outline:2px solid var(--sel-br); outline-offset:-2px; z-index:2;}
+#grid th.col-h:hover, #grid th.row-h:hover{background:#ddd;}
+#grid th.sel-h{background:var(--green); color:#fff;}
+
+/* cell editor */
+#cell-editor{position:absolute; display:none; border:2px solid var(--green); outline:none; font-size:13px; padding:2px 5px; font-family:'Segoe UI',Arial,sans-serif; resize:none; overflow:hidden; z-index:20; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.15);}
+
+/* ===== Sheet tabs ===== */
+#sheet-bar{background:#e9eae6; border-top:1px solid var(--line); display:flex; align-items:center; padding:0 6px; height:32px; flex-shrink:0;}
+.stab{padding:6px 16px; font-size:12px; font-weight:600; color:#555; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; margin-right:2px;}
+.stab:hover{background:#ddd;}
+.stab.on{background:#fff; color:var(--green-d); border-color:var(--line); position:relative; top:1px;}
+#btn-add-sheet{font-size:16px; width:28px; height:26px; border-radius:5px; color:#555; font-weight:700;}
+#btn-add-sheet:hover{background:#ddd;}
+
+/* ===== Status bar ===== */
+#status-bar{background:var(--green); color:#fff; height:24px; display:flex; align-items:center; padding:0 12px; font-size:11px; gap:18px; flex-shrink:0;}
+#status-bar b{font-weight:700;}
+
+/* ===== Drawer files ===== */
+#drawer{position:fixed; top:0; right:0; bottom:0; width:300px; background:#fff; box-shadow:-4px 0 16px rgba(0,0,0,.15); z-index:100; transform:translateX(105%); transition:transform .25s; display:flex; flex-direction:column;}
+#drawer.open{transform:translateX(0);}
+#drawer .d-hd{background:var(--green); color:#fff; padding:12px 14px; font-weight:700; display:flex; justify-content:space-between; align-items:center;}
+#drawer .d-body{flex:1; overflow-y:auto; padding:10px;}
+.fitem{border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; cursor:pointer; transition:.15s;}
+.fitem:hover{border-color:var(--green); background:#f4fcf8;}
+.fitem .fn{font-weight:700; font-size:13px; word-break:break-all;}
+.fitem .fm{font-size:10px; color:#888; margin-top:3px;}
+.fitem .fops{margin-top:7px; display:flex; gap:6px;}
+.fop{font-size:11px; padding:3px 9px; border-radius:4px; background:#f0f0ed; font-weight:600;}
+.fop:hover{background:var(--green); color:#fff;}
+.fop.del:hover{background:#e02424;}
+.d-btn{width:100%; padding:9px; margin-bottom:8px; border-radius:7px; background:var(--green); color:#fff; font-weight:700; font-size:13px;}
+.d-btn:hover{background:var(--green-d);}
+.d-btn.alt{background:#fff; color:#333; border:1px solid var(--line);}
+.d-btn.alt:hover{background:#f0f0ed;}
+
+/* toast */
+#toast{position:fixed; bottom:44px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:9px 20px; border-radius:20px; font-size:13px; z-index:200; opacity:0; pointer-events:none; transition:opacity .3s;}
+#toast.show{opacity:.95;}
+
+@media print { #app-header,#toolbar,#formula-bar,#sheet-bar,#status-bar,#drawer{display:none!important;} }
+</style>
+</head>
+<body>
+
+<header id="app-header">
+  <div class="logo"><span class="ic">S</span> WPS Spreadsheet Lite</div>
+  <button class="hbtn" id="m-new">＋ Baru</button>
+  <button class="hbtn" id="m-open">📁 File Saya</button>
+  <button class="hbtn" id="m-save">💾 Simpan (Ctrl+S)</button>
+  <button class="hbtn" id="m-saveas">Simpan Sebagai</button>
+  <button class="hbtn" id="m-import">⬆ Import</button>
+  <button class="hbtn" id="m-export">⬇ Export</button>
+  <input id="doc-title" placeholder="Dokumen tanpa judul" spellcheck="false">
+  <span id="save-state"></span>
+  <div id="hdr-right">
+    <button class="hbtn" id="m-csv">CSV</button>
+    <button class="hbtn" onclick="window.print()">🖨 Print</button>
+  </div>
+</header>
+
+<div id="toolbar">
+  <button class="tb" id="t-undo" title="Ctrl+Z">↶ Undo</button>
+  <button class="tb" id="t-redo" title="Ctrl+Y">↷ Redo</button>
+  <span class="tb sep"></span>
+  <button class="tb tb-icon" id="t-cut" title="Ctrl+X">✂</button>
+  <button class="tb tb-icon" id="t-copy" title="Ctrl+C">⧉</button>
+  <button class="tb tb-icon" id="t-paste" title="Ctrl+V">📋</button>
+  <span class="tb sep"></span>
+  <select id="t-font" title="Font">
+    <option value="Segoe UI">Segoe UI</option><option value="Arial">Arial</option>
+    <option value="Calibri">Calibri</option><option value="Times New Roman">Times New Roman</option>
+    <option value="Courier New">Courier New</option>
+  </select>
+  <select id="t-size" title="Ukuran font">
+    <option value="11">11</option><option value="12">12</option><option value="13" selected>13</option>
+    <option value="14">14</option><option value="16">16</option><option value="18">18</option>
+    <option value="22">22</option><option value="28">28</option>
+  </select>
+  <button class="tb tb-icon" id="t-bold" title="Bold (Ctrl+B)"><b>B</b></button>
+  <button class="tb tb-icon" id="t-italic" title="Italic (Ctrl+I)" style="font-style:italic">I</button>
+  <button class="tb tb-icon" id="t-under" title="Underline (Ctrl+U)" style="text-decoration:underline">U</button>
+  <span class="tb sep"></span>
+  <input type="color" id="t-color" value="#141413" title="Warna teks">
+  <input type="color" id="t-fill" value="#ffffff" title="Warna isi sel">
+  <span class="tb sep"></span>
+  <button class="tb tb-icon" id="t-al" title="Rata kiri">⇤</button>
+  <button class="tb tb-icon" id="t-ac" title="Rata tengah">≡</button>
+  <button class="tb tb-icon" id="t-ar" title="Rata kanan">⇥</button>
+  <span class="tb sep"></span>
+  <select id="t-format" title="Format angka">
+    <option value="general">Umum</option><option value="number">Angka</option>
+    <option value="currency">Rupiah (Rp)</option><option value="percent">Persen (%)</option>
+  </select>
+  <span class="tb sep"></span>
+  <button class="tb" id="t-merge">⊞ Gabung Sel</button>
+  <button class="tb" id="t-unmerge">Pisah Sel</button>
+  <span class="tb sep"></span>
+  <button class="tb" id="t-insrow">＋ Baris</button>
+  <button class="tb" id="t-delrow">－ Baris</button>
+  <button class="tb" id="t-inscol">＋ Kolom</button>
+  <button class="tb" id="t-delcol">－ Kolom</button>
+  <span class="tb sep"></span>
+  <button class="tb" id="t-clear">🗑 Bersihkan</button>
+</div>
+
+<div id="formula-bar">
+  <div id="cell-ref">A1</div>
+  <div id="fx">fx</div>
+  <input id="formula-input" spellcheck="false" placeholder="Ketik nilai atau rumus, mis: =SUM(A1:A10)">
+</div>
+
+<div id="grid-wrap" tabindex="0">
+  <table id="grid"><thead id="g-head"></thead><tbody id="g-body"></tbody></table>
+  <textarea id="cell-editor" spellcheck="false"></textarea>
+</div>
+
+<div id="sheet-bar">
+  <div id="sheet-tabs" style="display:flex;align-items:flex-end;height:100%;"></div>
+  <button id="btn-add-sheet" title="Tambah sheet">＋</button>
+</div>
+
+<div id="status-bar">
+  <span id="st-sel">Sel: A1</span>
+  <span>SUM: <b id="st-sum">0</b></span>
+  <span>AVG: <b id="st-avg">0</b></span>
+  <span>COUNT: <b id="st-count">0</b></span>
+  <span style="margin-left:auto" id="st-info">Sheet1 • 100% • Lokal</span>
+</div>
+
+<div id="drawer">
+  <div class="d-hd">📁 File Tersimpan Lokal <button id="d-close" style="color:#fff;font-size:18px;">✕</button></div>
+  <div class="d-body">
+    <button class="d-btn" id="d-new">＋ Buat File Baru</button>
+    <button class="d-btn alt" id="d-import">⬆ Import (.xlsx / .csv)</button>
+    <div id="d-list"></div>
+  </div>
+</div>
+
+<input type="file" id="import-input" accept=".xlsx,.xls,.csv" style="display:none">
+<div id="toast"></div>
+
+<script>
+/* ================================================================
+   WPS SPREADSHEET LITE
+   - Editor grid lengkap: edit sel, rumus, format, merge, multi-sheet
+   - Penyimpanan UNLIMITED di IndexedDB (bukan localStorage 5MB)
+================================================================ */
+'use strict';
+
+/* ================= IndexedDB (storage lokal tanpa batas) ================= */
+const DB = {
+  db: null,
+  open(){ return new Promise((res, rej) => {
+    const rq = indexedDB.open('wps-lite-store', 1);
+    rq.onupgradeneeded = e => e.target.result.createObjectStore('files', {keyPath:'name'});
+    rq.onsuccess = e => { DB.db = e.target.result; res(); };
+    rq.onerror = () => rej(rq.error);
+  });},
+  store(mode){ return DB.db.transaction('files', mode).objectStore('files'); },
+  list(){ return new Promise(res => { const out = [];
+    DB.store('readonly').openCursor().onsuccess = e => { const c = e.target.result;
+      if (c) { out.push({name:c.key, updatedAt:c.value.updatedAt, sheets:(c.value.sheets||[]).length});
+               c.continue(); } else res(out); };
+  });},
+  get(name){ return new Promise(res => { DB.store('readonly').get(name).onsuccess = e => res(e.target.result || null); }); },
+  put(doc){ return new Promise(res => { DB.store('readwrite').put(doc).onsuccess = () => res(); }); },
+  del(name){ return new Promise(res => { DB.store('readwrite').delete(name).onsuccess = () => res(); }); }
+};
+
+/* ================= State ================= */
+const S = {
+  doc: null, sheetIdx: 0,
+  sel: {r:0, c:0},          // sel aktif
+  range: null,              // {r1,c1,r2,c2} saat shift+klik
+  undoStack: [], redoStack: [],
+  dirty: false, named: false
+};
+let Cache = {};             // cache nilai terhitung per render
+const Visiting = new Set();
+
+const MIN_ROWS = 200, MIN_COLS = 26;
+const $ = id => document.getElementById(id);
+const gridWrap = $('grid-wrap'), gridEl = $('grid'), gHead = $('g-head'), gBody = $('g-body');
+const editor = $('cell-editor');
+
+function curSheet(){ return S.doc.sheets[S.sheetIdx]; }
+function newSheet(name){ return {name, data:[], styles:{}, merges:[]}; }
+function newDoc(name){
+  return {name, updatedAt: Date.now(), sheets: [newSheet('Sheet1')], activeSheet: 0};
+}
+
+/* ================= Util sel ================= */
+function raw(sheet, r, c){ const row = sheet.data[r]; return (row && row[c] != null) ? row[c] : ''; }
+function setRaw(sheet, r, c, v){
+  while (sheet.data.length <= r) sheet.data.push([]);
+  const row = sheet.data[r];
+  while (row.length <= c) row.push('');
+  row[c] = v;
+}
+function colName(i){ let s=''; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=(i-m-1)/26; } return s; }
+function colIdx(letters){ let n=0; for(const ch of letters) n=n*26+(ch.charCodeAt(0)-64); return n-1; }
+function cellName(r,c){ return colName(c)+(r+1); }
+function parseRef(ref){ const m=/\$?([A-Za-z]{1,3})\$?(\d+)/.exec(ref); return {c:colIdx(m[1].toUpperCase()), r:parseInt(m[2])-1}; }
+function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
+function findSheet(name){ return S.doc.sheets.find(s => s.name.toLowerCase() === String(name).toLowerCase()); }
+function sheetIdxByName(name){ const s = findSheet(name); return s ? S.doc.sheets.indexOf(s) : -1; }
+function styleKey(r,c){ return r+':'+c; }
+function getStyle(sheet, r, c){ return sheet.styles[styleKey(r,c)] || {}; }
+function setStyle(sheet, r, c, patch){
+  const k = styleKey(r,c);
+  sheet.styles[k] = Object.assign({}, sheet.styles[k] || {}, patch);
+  const empty = !Object.values(sheet.styles[k]).some(v => v !== undefined && v !== null && v !== '' && v !== false);
+  if (empty) delete sheet.styles[k];
+}
+
+/* ================= Mesin Rumus ================= */
+function cellVal(si, r, c){
+  const key = si+':'+r+':'+c;
+  if (key in Cache) return Cache[key];
+  if (Visiting.has(key)) return '#CIRC!';
+  const v = raw(S.doc.sheets[si], r, c);
+  let out;
+  if (typeof v === 'string' && v.startsWith('=')){
+    Visiting.add(key);
+    try { out = evalFormula(si, v); } catch(e){ out = '#ERR!'; }
+    Visiting.delete(key);
+  } else if (v === '' || v == null) out = '';
+  else { const n = Number(v); out = (v !== '' && !isNaN(n)) ? n : v; }
+  Cache[key] = out;
+  return out;
+}
+function rangeVals(si, a, b){
+  const A = parseRef(a), B = parseRef(b), out = [];
+  for (let r=Math.min(A.r,B.r); r<=Math.max(A.r,B.r); r++)
+    for (let c=Math.min(A.c,B.c); c<=Math.max(A.c,B.c); c++){
+      const v = cellVal(si, r, c);
+      if (v !== '' && v != null) out.push(typeof v === 'number' ? v : num(v));
+    }
+  return out;
+}
+function evalFormula(si, f){
+  let s = f.slice(1).trim();
+  s = s.replace(/\b([a-z]{1,3})(\d+)\b/g, (m,l,d) => l.toUpperCase()+d);   // a1 -> A1
+  s = s.replace(/\^/g, '**');
+  // rentang dengan prefix sheet: Sheet2!A1:B5
+  s = s.replace(/([A-Za-z_][A-Za-z0-9_]*)!(\$?[A-Z]{1,3}\$?\d+):(\$?[A-Z]{1,3}\$?\d+)/g,
+    (m,sh,a,b) => { const t = sheetIdxByName(sh); return t<0 ? '[0]' : '['+rangeVals(t,a,b).join(',')+']'; });
+  // rentang lokal: A1:B5
+  s = s.replace(/(\$?[A-Z]{1,3}\$?\d+):(\$?[A-Z]{1,3}\$?\d+)/g,
+    (m,a,b) => '['+rangeVals(si,a,b).join(',')+']');
+  // sel dengan prefix sheet
+  s = s.replace(/([A-Za-z_][A-Za-z0-9_]*)!(\$?[A-Z]{1,3}\$?\d+)/g, (m,sh,ref) => {
+    const t = sheetIdxByName(sh); if (t<0) return '0';
+    const rc = parseRef(ref); return num(cellVal(t, rc.r, rc.c));
+  });
+  // sel lokal
+  s = s.replace(/(^|[^A-Za-z0-9_!"\]\d])(\$?[A-Z]{1,3}\$?\d+)(?![A-Za-z0-9_(])/g,
+    (m,p,ref) => { const rc = parseRef(ref); return p + num(cellVal(si, rc.r, rc.c)); });
+  // fungsi (huruf kecil -> besar)
+  s = s.replace(/\b([a-z]+)\s*\(/g, m => m.toUpperCase());
+  const names = ['__SUM','__AVG','__COUNT','__MIN','__MAX','__IF','__ROUND','__ABS','__SQRT','__POWER','__AND','__OR','__NOT'];
+  const F = {SUM:'__SUM',AVG:'__AVG',AVERAGE:'__AVG',COUNT:'__COUNT',MIN:'__MIN',MAX:'__MAX',IF:'__IF',ROUND:'__ROUND',ABS:'__ABS',SQRT:'__SQRT',POWER:'__POWER',AND:'__AND',OR:'__OR',NOT:'__NOT'};
+  for (const k in F) s = s.replace(new RegExp('\\b'+k+'\\s*\\(','g'), F[k]+'(');
+  const flat = a => a.flat(Infinity).filter(x => typeof x === 'number' && !isNaN(x));
+  const __SUM  = (...a) => flat(a).reduce((x,y)=>x+y, 0);
+  const __AVG  = (...a) => { const x = flat(a); return x.length ? x.reduce((p,q)=>p+q,0)/x.length : 0; };
+  const __COUNT= (...a) => flat(a).length;
+  const __MIN  = (...a) => Math.min(...flat(a));
+  const __MAX  = (...a) => Math.max(...flat(a));
+  const __IF   = (c,t,f2) => c ? t : (f2 === undefined ? false : f2);
+  const __ROUND= (x,n=0) => { const m = Math.pow(10,n); return Math.round(x*m)/m; };
+  const __ABS = Math.abs, __SQRT = Math.sqrt, __POWER = Math.pow;
+  const __AND = (...a) => a.every(Boolean), __OR = (...a) => a.some(Boolean), __NOT = a => !a;
+  const fn = new Function(...names, '"use strict"; return ('+s+');');
+  return fn(__SUM,__AVG,__COUNT,__MIN,__MAX,__IF,__ROUND,__ABS,__SQRT,__POWER,__AND,__OR,__NOT);
+}
+
+function fmtVal(v, format){
+  if (typeof v !== 'number') return (v == null) ? '' : String(v);
+  if (!isFinite(v)) return '#ERR!';
+  switch(format){
+    case 'number':   return v.toLocaleString('id-ID', {maximumFractionDigits:4});
+    case 'currency': return 'Rp ' + v.toLocaleString('id-ID', {minimumFractionDigits:0, maximumFractionDigits:2});
+    case 'percent':  return (v*100).toLocaleString('id-ID', {maximumFractionDigits:2}) + '%';
+    default: return Math.abs(v) >= 1000 ? v.toLocaleString('id-ID',{maximumFractionDigits:4}) : String(+v.toFixed(6));
+  }
+}
+function displayVal(sheet, si, r, c){
+  const st = getStyle(sheet, r, c);
+  return fmtVal(cellVal(si, r, c), st.format);
+}
+
+/* ================= Undo / Redo ================= */
+function snapshot(){
+  return JSON.stringify({sheets: S.doc.sheets, sheetIdx: S.sheetIdx});
+}
+function pushUndo(){
+  S.undoStack.push(snapshot());
+  if (S.undoStack.length > 60) S.undoStack.shift();
+  S.redoStack = [];
+}
+function restore(json){
+  const o = JSON.parse(json);
+  S.doc.sheets = o.sheets; S.sheetIdx = o.sheetIdx;
+  closeEditor(); render();
+}
+function doUndo(){ if (!S.undoStack.length) return; S.redoStack.push(snapshot()); restore(S.undoStack.pop()); markDirty(); }
+function doRedo(){ if (!S.redoStack.length) return; S.undoStack.push(snapshot()); restore(S.redoStack.pop()); markDirty(); }
+
+/* ================= Render grid ================= */
+function dimsOf(sheet){
+  let maxC = MIN_COLS;
+  sheet.data.forEach(row => { if (row) maxC = Math.max(maxC, row.length + 5); });
+  return { rows: Math.max(MIN_ROWS, sheet.data.length + 20), cols: maxC };
+}
+function inSel(r, c){
+  if (S.range){
+    return r >= S.range.r1 && r <= S.range.r2 && c >= S.range.c1 && c <= S.range.c2;
+  }
+  return r === S.sel.r && c === S.sel.c;
+}
+function render(){
+  Cache = {};
+  const sheet = curSheet(), si = S.sheetIdx, d = dimsOf(sheet);
+
+  // coverage merge
+  const cover = {}, anchor = {};
+  sheet.merges.forEach(mg => {
+    anchor[mg.r1+':'+mg.c1] = {rs: mg.r2-mg.r1+1, cs: mg.c2-mg.c1+1};
+    for (let r=mg.r1; r<=mg.r2; r++) for (let c=mg.c1; c<=mg.c2; c++)
+      if (!(r===mg.r1 && c===mg.c1)) cover[r+':'+c] = true;
+  });
+
+  let th = '<tr><th class="corner"></th>';
+  for (let c=0; c<d.cols; c++)
+    th += `<th class="col-h ${S.sel.c===c?'sel-h':''}" data-c="${c}">${colName(c)}</th>`;
+  th += '</tr>';
+  gHead.innerHTML = th;
+
+  let tb = '';
+  for (let r=0; r<d.rows; r++){
+    tb += `<tr><th class="row-h ${S.sel.r===r?'sel-h':''}" data-r="${r}">${r+1}</th>`;
+    for (let c=0; c<d.cols; c++){
+      const k = r+':'+c;
+      if (cover[k]) continue;
+      const st = getStyle(sheet, r, c);
+      const a = anchor[k];
+      let css = `style="text-align:${st.align||'left'};font-weight:${st.bold?'700':'400'};`+
+        `font-style:${st.italic?'italic':'normal'};text-decoration:${st.underline?'underline':'none'};`+
+        `font-size:${st.fontSize||13}px;color:${st.color||'#141413'};background:${st.fill||'#ffffff'};`+
+        `font-family:${st.font||'Segoe UI'};${st.border?'box-shadow:inset 0 0 0 1px #333;':''}"`;
+      let span = a ? ` rowspan="${a.rs}" colspan="${a.cs}"` : '';
+      let cls = (inSel(r,c)?'sel ':'') + (r===S.sel.r && c===S.sel.c ? 'active':'');
+      tb += `<td data-r="${r}" data-c="${c}" class="${cls}" ${span} ${css}>${escapeHtml(displayVal(sheet, si, r, c))}</td>`;
+    }
+    tb += '</tr>';
+  }
+  gBody.innerHTML = tb;
+  renderTabs(); updateStatus(); syncToolbarUI();
+}
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function renderTabs(){
+  const bar = $('sheet-tabs'); bar.innerHTML = '';
+  S.doc.sheets.forEach((sh, i) => {
+    const b = document.createElement('button');
+    b.className = 'stab' + (i===S.sheetIdx?' on':'');
+    b.textContent = sh.name;
+    b.onclick = () => { S.sheetIdx = i; S.sel = {r:0,c:0}; S.range = null; closeEditor(); render(); };
+    b.ondblclick = () => renameSheet(i);
+    bar.appendChild(b);
+  });
+}
+function renameSheet(i){
+  const nm = prompt('Nama sheet (huruf/angka/underscore, tanpa spasi):', S.doc.sheets[i].name);
+  if (!nm) return;
+  const clean = nm.trim().replace(/\s+/g,'_').replace(/[^\w]/g,'');
+  if (!clean) return toast('Nama tidak valid');
+  if (findSheet(clean) && findSheet(clean) !== S.doc.sheets[i]) return toast('Nama sudah dipakai');
+  pushUndo(); S.doc.sheets[i].name = clean; markDirty(); render();
+}
+function addSheet(){
+  pushUndo();
+  let n = 1; while (findSheet('Sheet'+n)) n++;
+  S.doc.sheets.push(newSheet('Sheet'+n));
+  S.sheetIdx = S.doc.sheets.length - 1; S.sel = {r:0,c:0}; S.range = null;
+  markDirty(); render(); toast('Sheet ditambahkan');
+}
+function deleteSheet(i){
+  if (S.doc.sheets.length <= 1) return toast('Minimal harus ada 1 sheet');
+  if (!confirm('Hapus sheet "'+S.doc.sheets[i].name+'"?')) return;
+  pushUndo(); S.doc.sheets.splice(i,1);
+  S.sheetIdx = Math.min(S.sheetIdx, S.doc.sheets.length-1);
+  markDirty(); render();
+}
+
+/* ================= Status bar ================= */
+function updateStatus(){
+  const sheet = curSheet();
+  $('cell-ref').textContent = cellName(S.sel.r, S.sel.c);
+  const fi = $('formula-input');
+  if (document.activeElement !== fi) fi.value = raw(sheet, S.sel.r, S.sel.c);
+  const target = S.range || {r1:S.sel.r, c1:S.sel.c, r2:S.sel.r, c2:S.sel.c};
+  let sum=0, cnt=0, min=Infinity, max=-Infinity;
+  for (let r=target.r1; r<=target.r2; r++) for (let c=target.c1; c<=target.c2; c++){
+    const v = cellVal(S.sheetIdx, r, c);
+    if (typeof v === 'number'){ sum+=v; cnt++; if(v<min)min=v; if(v>max)max=v; }
+  }
+  $('st-sel').textContent = 'Sel: ' + cellName(target.r1,target.c1) +
+    (target.r2>target.r1||target.c2>target.c1 ? ':'+cellName(target.r2,target.c2) : '');
+  const f = n => n.toLocaleString('id-ID',{maximumFractionDigits:2});
+  $('st-sum').textContent = f(sum);
+  $('st-avg').textContent = cnt ? f(sum/cnt) : '0';
+  $('st-count').textContent = cnt;
+  $('st-info').textContent = `${curSheet().name} • Sheet ${S.sheetIdx+1}/${S.doc.sheets.length} • Tersimpan lokal (IndexedDB)`;
+}
+
+/* ================= Seleksi ================= */
+function select(r, c, extend){
+  const d = dimsOf(curSheet());
+  r = Math.max(0, Math.min(r, d.rows-1));
+  c = Math.max(0, Math.min(c, d.cols-1));
+  if (extend){
+    S.range = { r1:Math.min(S.sel.r,r), c1:Math.min(S.sel.c,c), r2:Math.max(S.sel.r,r), c2:Math.max(S.sel.c,c) };
+  } else {
+    S.sel = {r, c}; S.range = null;
+  }
+  render();
+  const td = cellEl(r,c); if (td) td.scrollIntoView({block:'nearest', inline:'nearest'});
+}
+function cellEl(r,c){ return gBody.querySelector(`td[data-r="${r}"][data-c="${c}"]`); }
+function curRange(){ return S.range || {r1:S.sel.r, c1:S.sel.c, r2:S.sel.r, c2:S.sel.c}; }
+
+/* ================= Editor sel ================= */
+function openEditor(initial){
+  const sheet = curSheet();
+  const td = cellEl(S.sel.r, S.sel.c); if (!td) return;
+  const rect = td.getBoundingClientRect(), wrap = gridWrap.getBoundingClientRect();
+  editor.style.display = 'block';
+  editor.style.left = (rect.left - wrap.left + gridWrap.scrollLeft) + 'px';
+  editor.style.top  = (rect.top - wrap.top + gridWrap.scrollTop) + 'px';
+  editor.style.width = rect.width + 'px';
+  editor.style.height = rect.height + 'px';
+  editor.style.font = td.style.font;
+  editor.style.textAlign = td.style.textAlign;
+  editor.value = initial != null ? initial : raw(sheet, S.sel.r, S.sel.c);
+  editor.dataset.r = S.sel.r; editor.dataset.c = S.sel.c;
+  editor.focus();
+  if (initial != null) editor.setSelectionRange(1, editor.value.length);
+  else editor.setSelectionRange(editor.value.length, editor.value.length);
+}
+function closeEditor(){ editor.style.display = 'none'; gridWrap.focus(); }
+function commitEditor(move){
+  if (editor.style.display === 'none') return;
+  const r = +editor.dataset.r, c = +editor.dataset.c;
+  const v = editor.value;
+  closeEditor();
+  if (v !== raw(curSheet(), r, c)){
+    pushUndo();
+    while (curSheet().data.length <= r) curSheet().data.push([]);
+    const row = curSheet().data[r];
+    while (row.length <= c) row.push('');
+    row[c] = v;
+    markDirty();
+  }
+  if (move === 'down') select(S.sel.r+1, S.sel.c);
+  else if (move === 'right') select(S.sel.r, S.sel.c+1);
+  else render();
+}
+function clearRange(){
+  const t = curRange(); pushUndo();
+  for (let r=t.r1; r<=t.r2; r++) for (let c=t.c1; c<=t.c2; c++) setRaw(curSheet(), r, c, '');
+  markDirty(); render();
+}
+
+/* ================= Clipboard ================= */
+function rangeMatrix(t){
+  const out = [];
+  for (let r=t.r1; r<=t.r2; r++){
+    const row = [];
+    for (let c=t.c1; c<=t.c2; c++) row.push(raw(curSheet(), r, c));
+    out.push(row);
+  }
+  return out;
+}
+function copySel(){
+  const m = rangeMatrix(curRange());
+  S.clip = m;
+  navigator.clipboard.writeText(m.map(row => row.join('\t')).join('\n')).catch(()=>{});
+  toast('Disalin ('+m.length+'x'+m[0].length+')');
+}
+function cutSel(){ copySel(); clearRange(); }
+function pasteSel(text){
+  const m = S.clip;
+  if (text){
+    m = text.replace(/\r/g,'').split('\n').map(l => l.split('\t'));
+    if (m.length && m[m.length-1].length===1 && m[m.length-1][0]==='') m.pop();
+  }
+  if (!m || !m.length) return;
+  pushUndo();
+  for (let i=0; i<m.length; i++) for (let j=0; j<m[i].length; j++)
+    setRaw(curSheet(), S.sel.r+i, S.sel.c+j, m[i][j]);
+  markDirty(); render(); toast('Ditempel');
+}
+
+/* ================= Format toolbar ================= */
+function eachSelCell(fn){
+  const t = curRange(), sheet = curSheet();
+  for (let r=t.r1; r<=t.r2; r++) for (let c=t.c1; c<=t.c2; c++) fn(sheet, r, c);
+}
+function toggleStyle(prop){
+  pushUndo();
+  const cur = getStyle(curSheet(), S.sel.r, S.sel.c)[prop];
+  eachSelCell((s,r,c) => setStyle(s, r, c, {[prop]: !cur}));
+  markDirty(); render();
+}
+function applyStyleProp(prop, val){
+  pushUndo(); eachSelCell((s,r,c) => setStyle(s, r, c, {[prop]: val}));
+  markDirty(); render();
+}
+function syncToolbarUI(){
+  const st = getStyle(curSheet(), S.sel.r, S.sel.c);
+  $('t-bold').classList.toggle('on', !!st.bold);
+  $('t-italic').classList.toggle('on', !!st.italic);
+  $('t-under').classList.toggle('on', !!st.underline);
+  if (st.fontSize) $('t-size').value = st.fontSize;
+  if (st.font) $('t-font').value = st.font;
+  if (st.format) $('t-format').value = st.format;
+}
+
+/* ================= Merge / baris / kolom ================= */
+function mergeSel(){
+  const t = curRange();
+  if (t.r1===t.r2 && t.c1===t.c2) return toast('Pilih beberapa sel dulu (Shift+klik)');
+  pushUndo();
+  const sheet = curSheet();
+  sheet.merges = sheet.merges.filter(mg =>
+    mg.r2 < t.r1 || mg.r1 > t.r2 || mg.c2 < t.c1 || mg.c1 > t.c2);
+  sheet.merges.push({r1:t.r1, c1:t.c1, r2:t.r2, c2:t.c2});
+  S.range = null; markDirty(); render();
+}
+function unmergeSel(){
+  pushUndo();
+  const sheet = curSheet(), t = curRange(), before = sheet.merges.length;
+  sheet.merges = sheet.merges.filter(mg =>
+    mg.r2 < t.r1 || mg.r1 > t.r2 || mg.c2 < t.c1 || mg.c1 > t.c2);
+  markDirty(); render();
+  toast(before !== sheet.merges.length ? 'Sel dipisah' : 'Tidak ada merge di area ini');
+}
+function shiftStyleKeys(sheet, axis, idx, delta){
+  const ns = {};
+  for (const k in sheet.styles){
+    const [r,c] = k.split(':').map(Number);
+    const nr = (axis==='r' && r >= idx) ? r + delta : r;
+    const nc = (axis==='c' && c >= idx) ? c + delta : c;
+    if (nr >= 0 && nc >= 0) ns[nr+':'+nc] = sheet.styles[k];
+  }
+  sheet.styles = ns;
+  const nm = [];
+  for (const mg of sheet.merges){
+    let {r1,c1,r2,c2} = mg;
+    if (axis==='r'){ if (r1>=idx) r1+=delta; if (r2>=idx) r2+=delta; }
+    else { if (c1>=idx) c1+=delta; if (c2>=idx) c2+=delta; }
+    if (r1>=0 && c1>=0 && r2>=r1 && c2>=c1) nm.push({r1,c1,r2,c2});
+  }
+  sheet.merges = nm;
+}
+function insertRow(){ pushUndo(); const r=S.sel.r; curSheet().data.splice(r,0,[]); shiftStyleKeys(curSheet(),'r',r,1); markDirty(); render(); }
+function deleteRow(){ pushUndo(); const r=S.sel.r; curSheet().data.splice(r,1); shiftStyleKeys(curSheet(),'r',r,-1); markDirty(); render(); }
+function insertCol(){
+  pushUndo(); const c=S.sel.c;
+  curSheet().data.forEach(row => { if (row){ row.splice(c,0,''); } });
+  shiftStyleKeys(curSheet(),'c',c,1); markDirty(); render();
+}
+function deleteCol(){
+  pushUndo(); const c=S.sel.c;
+  curSheet().data.forEach(row => { if (row) row.splice(c,1); });
+  shiftStyleKeys(curSheet(),'c',c,-1); markDirty(); render();
+}
+
+/* ================= File: simpan / buka / daftar (IndexedDB) ================= */
+function markDirty(){ S.dirty = true; $('save-state').textContent = '● Belum disimpan'; }
+function markSaved(){ S.dirty = false; $('save-state').textContent = '✓ Tersimpan ' + new Date().toLocaleTimeString('id-ID'); }
+
+async function saveFile(as){
+  let name = $('doc-title').value.trim();
+  if (as || !S.named || !name){
+    name = prompt('Nama file:', name || 'Dokumen1');
+    if (!name) return;
+    name = name.trim(); if (!name) return;
+  }
+  S.doc.name = name; S.doc.updatedAt = Date.now(); S.doc.activeSheet = S.sheetIdx;
+  $('doc-title').value = name;
+  await DB.put(JSON.parse(JSON.stringify(S.doc)));
+  S.named = true; markSaved(); toast('💾 "'+name+'" tersimpan di penyimpanan lokal');
+  refreshFileList();
+}
+async function openFile(name){
+  const doc = await DB.get(name);
+  if (!doc) return toast('File tidak ditemukan');
+  S.doc = doc; S.sheetIdx = doc.activeSheet || 0;
+  S.sel = {r:0,c:0}; S.range = null;
+  S.undoStack = []; S.redoStack = [];
+  S.named = true; $('doc-title').value = doc.name;
+  closeEditor(); render(); markSaved();
+  closeDrawer(); toast('📂 "'+name+'" dibuka');
+}
+async function deleteFile(name){
+  if (!confirm('Hapus file "'+name+'" permanen dari penyimpanan lokal?')) return;
+  await DB.del(name); refreshFileList(); toast('File dihapus');
+}
+function newFile(){
+  if (S.dirty && !confirm('Buat file baru? Perubahan belum disimpan akan hilang.')) return;
+  S.doc = newDoc('Dokumen tanpa judul');
+  S.sheetIdx = 0; S.sel = {r:0,c:0}; S.range = null;
+  S.undoStack = []; S.redoStack = []; S.named = false; S.dirty = false;
+  $('doc-title').value = ''; $('save-state').textContent = '';
+  closeEditor(); render();
+}
+
+async function refreshFileList(){
+  const list = await DB.list();
+  list.sort((a,b) => b.updatedAt - a.updatedAt);
+  const el = $('d-list'); el.innerHTML = '';
+  if (!list.length) el.innerHTML = '<div style="text-align:center;color:#999;font-size:12px;padding:20px 0;">Belum ada file.<br>Buat baru atau import dulu.</div>';
+  list.forEach(f => {
+    const d = document.createElement('div'); d.className = 'fitem';
+    d.innerHTML = `<div class="fn">📄 ${escapeHtml(f.name)}</div>
+      <div class="fm">${f.sheets} sheet • diubah ${new Date(f.updatedAt).toLocaleString('id-ID')}</div>
+      <div class="fops">
+        <button class="fop">Buka</button>
+        <button class="fop">Rename</button>
+        <button class="fop del">Hapus</button>
+      </div>`;
+    const [bOpen, bRen, bDel] = d.querySelectorAll('button');
+    bOpen.onclick = e => { e.stopPropagation(); openFile(f.name); };
+    bRen.onclick = async e => {
+      e.stopPropagation();
+      const nm = prompt('Nama baru:', f.name); if (!nm || nm.trim()===f.name) return;
+      const doc = await DB.get(f.name);
+      await DB.del(f.name); doc.name = nm.trim(); doc.updatedAt = Date.now();
+      await DB.put(doc); refreshFileList();
+      if (S.named && $('doc-title').value === f.name){ $('doc-title').value = doc.name; S.doc.name = doc.name; }
+      toast('File direname');
+    };
+    bDel.onclick = e => { e.stopPropagation(); deleteFile(f.name); };
+    d.onclick = () => openFile(f.name);
+    el.appendChild(d);
+  });
+}
+function openDrawer(){ $('drawer').classList.add('open'); refreshFileList(); }
+function closeDrawer(){ $('drawer').classList.remove('open'); }
+
+/* ================= Import / Export ================= */
+function importFile(file){
+  const ext = file.name.split('.').pop().toLowerCase();
+  const reader = new FileReader();
+  if (ext === 'csv'){
+    reader.onload = e => {
+      const rows = parseCSV(e.target.result);
+      pushUndo(); curSheet().data = rows; markDirty(); render(); toast('CSV diimport');
+    };
+    reader.readAsText(file);
+  } else {
+    reader.onload = e => {
+      if (typeof XLSX === 'undefined') return toast('Library Excel belum termuat (butuh internet 1x)');
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      pushUndo();
+      S.doc.sheets = wb.SheetNames.map(nm => {
+        const sh = newSheet(nm.replace(/\s+/g,'_'));
+        sh.data = XLSX.utils.sheet_to_json(wb.Sheets[nm], {header:1, defval:''});
+        return sh;
+      });
+      S.sheetIdx = 0; S.sel = {r:0,c:0}; S.range = null;
+      markDirty(); render(); toast('Excel diimport: '+wb.SheetNames.length+' sheet');
+    };
+    reader.readAsArrayBuffer(file);
+  }
+}
+function parseCSV(text){
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i=0; i<text.length; i++){
+    const ch = text[i];
+    if (q){
+      if (ch === '"'){ if (text[i+1] === '"'){ cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else {
+      if (ch === '"') q = true;
+      else if (ch === ',' || ch === ';'){ row.push(cur); cur=''; }
+      else if (ch === '\n' || ch === '\r'){
+        if (ch === '\r' && text[i+1] === '\n') i++;
+        row.push(cur); rows.push(row); row=[]; cur='';
+      } else cur += ch;
+    }
+  }
+  if (cur !== '' || row.length){ row.push(cur); rows.push(row); }
+  return rows;
+}
+function computedAOA(sheet, si){
+  const d = dimsOf(sheet), out = [];
+  let realRows = 0;
+  for (let r=0; r<d.rows; r++){
+    let has = false; const row = [];
+    for (let c=0; c<d.cols; c++){
+      const v = cellVal(si, r, c);
+      row.push(v === '' ? '' : v);
+      if (v !== '') has = true;
+    }
+    if (has) realRows = r+1;
+    out.push(row);
+  }
+  return out.slice(0, Math.max(realRows, 1));
+}
+function exportXLSX(){
+  if (typeof XLSX === 'undefined') return toast('Library Excel belum termuat (butuh internet 1x)');
+  const wb = XLSX.utils.book_new();
+  S.doc.sheets.forEach((sh, i) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(computedAOA(sh, i)), sh.name.slice(0,31)));
+  XLSX.writeFile(wb, ($('doc-title').value.trim() || 'dokumen') + '.xlsx');
+  toast('Diexport sebagai .xlsx');
+}
+function exportCSV(){
+  const aoa = computedAOA(curSheet(), S.sheetIdx);
+  const csv = aoa.map(row => row.map(v => {
+    const s = String(v ?? '');
+    return /[",;\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+  }).join(',')).join('\r\n');
+  const blob = new Blob(['\ufeff' + csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = ($('doc-title').value.trim() || 'dokumen') + '_' + curSheet().name + '.csv';
+  a.click(); URL.revokeObjectURL(a.href);
+  toast('Diexport sebagai .csv');
+}
+
+/* ================= Toast ================= */
+let toastTimer = null;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+/* ================= Event: mouse ================= */
+gBody.addEventListener('mousedown', e => {
+  const td = e.target.closest('td');
+  if (td){ select(+td.dataset.r, +td.dataset.c, e.shiftKey); e.preventDefault(); }
+});
+gHead.addEventListener('mousedown', e => {
+  const th = e.target.closest('th.col-h');
+  if (th){ select(0, +th.dataset.c, e.shiftKey); e.preventDefault(); }
+});
+gBody.addEventListener('dblclick', e => {
+  const td = e.target.closest('td');
+  if (td){ select(+td.dataset.r, +td.dataset.c); openEditor(); }
+});
+gridWrap.addEventListener('contextmenu', e => e.preventDefault());
+
+/* editor keyboard */
+editor.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); commitEditor('down'); }
+  else if (e.key === 'Tab'){ e.preventDefault(); commitEditor('right'); }
+  else if (e.key === 'Escape'){ closeEditor(); render(); }
+});
+editor.addEventListener('blur', () => { if (editor.style.display !== 'none') commitEditor(null); });
+
+/* formula bar */
+$('formula-input').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter'){
+    pushUndo();
+    setRaw(curSheet(), S.sel.r, S.sel.c, $('formula-input').value);
+    markDirty(); select(S.sel.r+1, S.sel.c);
+  } else if (e.key === 'Escape'){ $('formula-input').blur(); }
+});
+$('formula-input').addEventListener('focus', () => $('formula-input').select());
+
+/* grid keyboard */
+gridWrap.addEventListener('keydown', e => {
+  if (editor.style.display !== 'none') return;
+  const k = e.key;
+  if (e.ctrlKey || e.metaKey){
+    const kk = k.toLowerCase();
+    if (kk==='s'){ e.preventDefault(); saveFile(e.shiftKey); }
+    else if (kk==='z'){ e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); }
+    else if (kk==='y'){ e.preventDefault(); doRedo(); }
+    else if (kk==='c'){ e.preventDefault(); copySel(); }
+    else if (kk==='x'){ e.preventDefault(); cutSel(); }
+    else if (kk==='v'){ /* biarkan event paste native */ }
+    else if (kk==='b'){ e.preventDefault(); toggleStyle('bold'); }
+    else if (kk==='i'){ e.preventDefault(); toggleStyle('italic'); }
+    else if (kk==='u'){ e.preventDefault(); toggleStyle('underline'); }
+    return;
+  }
+  if (k==='ArrowUp'){ e.preventDefault(); select(S.sel.r-1, S.sel.c, e.shiftKey); }
+  else if (k==='ArrowDown'){ e.preventDefault(); select(S.sel.r+1, S.sel.c, e.shiftKey); }
+  else if (k==='ArrowLeft'){ e.preventDefault(); select(S.sel.r, S.sel.c-1, e.shiftKey); }
+  else if (k==='ArrowRight'){ e.preventDefault(); select(S.sel.r, S.sel.c+1, e.shiftKey); }
+  else if (k==='Enter'){ e.preventDefault(); select(S.sel.r+1, S.sel.c); }
+  else if (k==='Tab'){ e.preventDefault(); select(S.sel.r, S.sel.c+1, e.shiftKey); }
+  else if (k==='Delete' || k==='Backspace'){ e.preventDefault(); clearRange(); }
+  else if (k==='F2'){ e.preventDefault(); openEditor(); }
+  else if (k==='Escape'){ S.range = null; render(); }
+  else if (k.length === 1 && !e.altKey){ e.preventDefault(); openEditor(k); }
+});
+gridWrap.addEventListener('paste', e => {
+  e.preventDefault();
+  pasteSel((e.clipboardData || window.clipboardData).getData('text'));
+});
+
+/* ================= Toolbar wiring ================= */
+$('t-undo').onclick = doUndo; $('t-redo').onclick = doRedo;
+$('t-cut').onclick = cutSel; $('t-copy').onclick = copySel;
+$('t-paste').onclick = () => navigator.clipboard.readText().then(pasteSel).catch(() => toast('Izinkan akses clipboard'));
+$('t-bold').onclick = () => toggleStyle('bold');
+$('t-italic').onclick = () => toggleStyle('italic');
+$('t-under').onclick = () => toggleStyle('underline');
+$('t-font').onchange = e => applyStyleProp('font', e.target.value);
+$('t-size').onchange = e => applyStyleProp('fontSize', +e.target.value);
+$('t-color').oninput = e => applyStyleProp('color', e.target.value);
+$('t-fill').oninput = e => applyStyleProp('fill', e.target.value);
+$('t-format').onchange = e => applyStyleProp('format', e.target.value);
+$('t-al').onclick = () => applyStyleProp('align','left');
+$('t-ac').onclick = () => applyStyleProp('align','center');
+$('t-ar').onclick = () => applyStyleProp('align','right');
+$('t-merge').onclick = mergeSel; $('t-unmerge').onclick = unmergeSel;
+$('t-insrow').onclick = insertRow; $('t-delrow').onclick = deleteRow;
+$('t-inscol').onclick = insertCol; $('t-delcol').onclick = deleteCol;
+$('t-clear').onclick = () => { if (confirm('Bersihkan isi sel terpilih?')) clearRange(); };
+
+/* ================= Header & drawer wiring ================= */
+$('m-new').onclick = newFile;
+$('m-open').onclick = openDrawer;
+$('m-save').onclick = () => saveFile(false);
+$('m-saveas').onclick = () => saveFile(true);
+$('m-import').onclick = () => $('import-input').click();
+$('m-export').onclick = exportXLSX;
+$('m-csv').onclick = exportCSV;
+$('doc-title').addEventListener('change', e => { S.doc.name = e.target.value.trim(); if (S.named) markDirty(); });
+$('d-close').onclick = closeDrawer;
+$('d-new').onclick = () => { newFile(); closeDrawer(); };
+$('d-import').onclick = () => $('import-input').click();
+$('btn-add-sheet').onclick = addSheet;
+$('import-input').addEventListener('change', e => {
+  if (e.target.files[0]) importFile(e.target.files[0]);
+  e.target.value = '';
+});
+
+/* double-click tab = rename; tombol kanan tab = hapus */
+$('sheet-tabs').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const tabs = [...$('sheet-tabs').children];
+  const i = tabs.indexOf(e.target.closest('.stab'));
+  if (i >= 0) deleteSheet(i);
+});
+
+/* autosave */
+setInterval(() => { if (S.dirty && S.named) saveFile(false); }, 20000);
+window.addEventListener('beforeunload', e => { if (S.dirty){ e.preventDefault(); e.returnValue = ''; } });
+
+/* ================= Init ================= */
+(async function init(){
+  await DB.open();
+  S.doc = newDoc('Dokumen tanpa judul');
+  render();
+  gridWrap.focus();
+  const list = await DB.list();
+  if (list.length){
+    toast('💾 ' + list.length + ' file tersimpan ditemukan — klik "File Saya"');
+  } else {
+    setTimeout(() => toast('👋 Buat file baru, lalu tekan Ctrl+S untuk menyimpan ke lokal'), 600);
+  }
+})();
+</script>
+</body>
+</html>
